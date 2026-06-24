@@ -9,7 +9,8 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./database/1_create_database_ddl.sql:/docker-entrypoint-initdb.d/init.sql
+      - ./database/1_create_database_ddl.sql:/docker-entrypoint-initdb.d/1_ddl.sql
+      - ./database/seed.sql:/docker-entrypoint-initdb.d/2_seed.sql
 
   api:
     build: ./api

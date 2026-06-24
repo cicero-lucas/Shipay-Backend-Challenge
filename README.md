@@ -80,13 +80,8 @@ docker compose up --build
 open http://localhost:8000/docs
 ```
 
-> O banco sobe vazio. O DDL é aplicado automaticamente via `docker-entrypoint-initdb.d`.
-> Insira ao menos um role antes de testar os endpoints:
->
-> ```bash
-> docker compose exec db psql -U postgres -d shipay \
->   -c "INSERT INTO roles (description) VALUES ('admin'), ('editor'), ('viewer');"
-> ```
+> O banco sobe com roles e claims pré-cadastrados via `database/seed.sql`.
+> O DDL e o seed são aplicados automaticamente na primeira inicialização do container.
 
 ## Rodando os testes
 
