@@ -2,10 +2,10 @@
 
 ## Pré-requisitos
 
-| Ferramenta                                     | Versão mínima |
-| ---------------------------------------------- | --------------- |
-| Docker                                         | 24+             |
-| Docker Compose                                 | 2.24+           |
+| Ferramenta                                   | Versão mínima |
+| -------------------------------------------- | --------------- |
+| Docker                                       | 24+             |
+| Docker Compose                               | 2.24+           |
 | Python*(opcional, testes locais sem Docker)* | 3.12+           |
 
 ---
@@ -171,6 +171,7 @@ infra/
 ### Exemplo dos recursos principais
 
 **`ecr.tf`** — repositório da imagem:
+
 ```hcl
 resource "aws_ecr_repository" "api" {
   name                 = "shipay-api"
@@ -183,6 +184,7 @@ resource "aws_ecr_repository" "api" {
 ```
 
 **`rds.tf`** — banco PostgreSQL gerenciado:
+
 ```hcl
 resource "aws_db_instance" "postgres" {
   identifier        = "shipay-db"
@@ -202,6 +204,7 @@ resource "aws_db_instance" "postgres" {
 ```
 
 **`ecs.tf`** — serviço Fargate:
+
 ```hcl
 resource "aws_ecs_service" "api" {
   name            = "shipay-api"
@@ -225,6 +228,7 @@ resource "aws_ecs_service" "api" {
 ```
 
 **`secrets.tf`** — credenciais sem hardcode:
+
 ```hcl
 resource "aws_secretsmanager_secret" "db_url" {
   name = "shipay/database-url"
@@ -256,12 +260,12 @@ terraform destroy
 
 ### Por que Terraform?
 
-| Benefício | Descrição |
-|---|---|
-| Versionamento | Infraestrutura revisada em pull requests como qualquer código |
-| Reproduzibilidade | Mesmo comando cria ambientes idênticos (dev, homolog, prod) |
-| Rastreabilidade | `terraform plan` mostra exatamente o que vai mudar antes de aplicar |
-| Rollback | Revertir infraestrutura é reverter o código no git |
+| Benefício        | Descrição                                                           |
+| ----------------- | --------------------------------------------------------------------- |
+| Versionamento     | Infraestrutura revisada em pull requests como qualquer código        |
+| Reproduzibilidade | Mesmo comando cria ambientes idênticos (dev, homolog, prod)          |
+| Rastreabilidade   | `terraform plan` mostra exatamente o que vai mudar antes de aplicar |
+| Rollback          | Revertir infraestrutura é reverter o código no git                  |
 
 ---
 
@@ -366,11 +370,11 @@ jobs:
 
 #### Secrets necessários no repositório GitHub
 
-| Secret | Descrição |
-|--------|----------|
-| `AWS_ACCESS_KEY_ID` | Chave de acesso IAM com permissões de infra |
-| `AWS_SECRET_ACCESS_KEY` | Chave secreta IAM |
-| `DB_PASSWORD` | Senha do banco RDS |
+| Secret                    | Descrição                                  |
+| ------------------------- | -------------------------------------------- |
+| `AWS_ACCESS_KEY_ID`     | Chave de acesso IAM com permissões de infra |
+| `AWS_SECRET_ACCESS_KEY` | Chave secreta IAM                            |
+| `DB_PASSWORD`           | Senha do banco RDS                           |
 
 #### Boas práticas aplicadas no pipeline
 
@@ -393,3 +397,44 @@ terraform {
   }
 }
 ```
+
+---
+
+## Estimativa de Custos (AWS Pricing Calculator)
+
+> Estimativa gerada para a região **us-east-1 (N. Virginia)**.
+> Simulações detalhadas podem ser geradas em: https://calculator.aws
+
+### Recursos e configurações consideradas
+
+| Serviço | Configuração | Justificativa |
+|---------|-------------|---------------|
+| ECS Fargate | 2 tasks × 0.25 vCPU × 0.5 GB RAM, 24h/dia | Mínimo para alta disponibilidade (2 AZs) |
+| RDS PostgreSQL | `db.t3.micro`, 20 GB SSD, Multi-AZ | Menor instância gerenciada com failover automático |
+| ALB | 1 load balancer + 10 GB processados/mês | Distribui tráfego entre as 2 tasks Fargate |
+| ECR | 1 GB armazenado | Armazenamento da imagem Docker da API |
+| Secrets Manager | 1 secret + 10.000 requisições/mês | `DATABASE_URL` armazenado com rotação automática |
+| S3 + DynamoDB | State Terraform (uso mínimo) | Backend remoto para Terraform |
+
+### Estimativa mensal
+
+| Serviço | Custo estimado/mês (USD) |
+|---------|-------------------------|
+| ECS Fargate (2 tasks) | ~ $14,00 |
+| RDS PostgreSQL Multi-AZ | ~ $48,00 |
+| Application Load Balancer | ~ $18,00 |
+| ECR | ~ $0,10 |
+| Secrets Manager | ~ $0,40 |
+| S3 + DynamoDB (Terraform state) | ~ $0,50 |
+| **Total estimado** | **~ $81,00 / mês** |
+
+### Como reduzir custos em homologação
+
+| Ação | Economia estimada |
+|------|------------------|
+| RDS sem Multi-AZ em homolog | - $24,00/mês |
+| 1 task Fargate em vez de 2 | - $7,00/mês |
+| Desligar ambiente fora do horário comercial (`terraform destroy` agendado) | - 60% do custo total |
+
+> Para simular cenários específicos de tráfego, instâncias maiores ou outras regiões, acesse:
+> **https://calculator.aws**
