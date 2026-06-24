@@ -262,3 +262,134 @@ terraform destroy
 | Reproduzibilidade | Mesmo comando cria ambientes idênticos (dev, homolog, prod) |
 | Rastreabilidade | `terraform plan` mostra exatamente o que vai mudar antes de aplicar |
 | Rollback | Revertir infraestrutura é reverter o código no git |
+
+---
+
+### Pipeline CI/CD para o Terraform (GitHub Actions)
+
+O Terraform também deve ser executado via pipeline — nunca manualmente em produção. A estratégia usa dois fluxos distintos: **PR** (plan) e **merge na main** (apply).
+
+```
+Pull Request  →  terraform plan   (só mostra o que vai mudar, não aplica)
+Merge na main →  terraform apply  (aplica após aprovação humana)
+```
+
+Crie o arquivo `.github/workflows/terraform.yml`:
+
+```yaml
+name: Terraform
+
+on:
+  pull_request:
+    paths:
+      - 'infra/**'
+  push:
+    branches:
+      - main
+    paths:
+      - 'infra/**'
+
+env:
+  TF_VERSION: 1.8.0
+  AWS_REGION: us-east-1
+
+jobs:
+  plan:
+    name: Terraform Plan
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    defaults:
+      run:
+        working-directory: infra/
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - run: terraform init
+      - run: terraform validate
+      - run: terraform fmt --check
+
+      - name: Terraform Plan
+        run: terraform plan -var="db_password=${{ secrets.DB_PASSWORD }}" -out=tfplan
+
+      - name: Publica o plano no PR
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const output = `#### Terraform Plan
+            \`\`\`
+            ${{ steps.plan.outputs.stdout }}
+            \`\`\`
+            `
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: output
+            })
+
+  apply:
+    name: Terraform Apply
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    environment: production        # exige aprovação manual no GitHub
+    defaults:
+      run:
+        working-directory: infra/
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - run: terraform init
+      - run: terraform apply -auto-approve -var="db_password=${{ secrets.DB_PASSWORD }}"
+```
+
+#### Secrets necessários no repositório GitHub
+
+| Secret | Descrição |
+|--------|----------|
+| `AWS_ACCESS_KEY_ID` | Chave de acesso IAM com permissões de infra |
+| `AWS_SECRET_ACCESS_KEY` | Chave secreta IAM |
+| `DB_PASSWORD` | Senha do banco RDS |
+
+#### Boas práticas aplicadas no pipeline
+
+- **`terraform fmt --check`** — rejeita o PR se o código não estiver formatado
+- **`terraform validate`** — valida a sintaxe antes de qualquer operação
+- **Plan publicado no PR** — o revisor vê exatamente o que vai mudar na infra antes de aprovar
+- **`environment: production`** — exige aprovação manual no GitHub antes do apply em produção
+- **`paths: infra/**`** — o pipeline só dispara quando arquivos de infra mudam, não em todo push
+- **State remoto** — em produção o `terraform.tfstate` deve ser armazenado em S3 com lock via DynamoDB, nunca local:
+
+```hcl
+# infra/main.tf
+terraform {
+  backend "s3" {
+    bucket         = "shipay-terraform-state"
+    key            = "prod/terraform.tfstate"
+    region         = "us-east-1"
+    encrypt        = true
+    dynamodb_table = "shipay-terraform-lock"
+  }
+}
+```
