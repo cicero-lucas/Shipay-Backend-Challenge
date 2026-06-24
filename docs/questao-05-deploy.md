@@ -147,3 +147,118 @@ Execute as migrações **antes** de atualizar o serviço, usando um ECS Task de 
 | Variável        | Descrição                  | Padrão (local)                                            |
 | ---------------- | ---------------------------- | ---------------------------------------------------------- |
 | `DATABASE_URL` | Connection string PostgreSQL | `postgresql+psycopg2://postgres:postgres@db:5432/shipay` |
+
+---
+
+## Infraestrutura como Código (Terraform)
+
+Alternativa ao passo a passo manual acima. O Terraform provisiona toda a infraestrutura AWS de forma declarativa, versionada e reproduzível.
+
+### Estrutura sugerida
+
+```
+infra/
+├── main.tf        # Provider e configurações globais
+├── variables.tf   # Variáveis de entrada
+├── outputs.tf     # Outputs (URL do ALB, endpoint do RDS, etc.)
+├── ecr.tf         # Repositório de imagens
+├── ecs.tf         # Cluster, Task Definition e Service Fargate
+├── rds.tf         # Instância PostgreSQL
+├── network.tf     # VPC, subnets, security groups
+└── secrets.tf     # Secrets Manager para DATABASE_URL
+```
+
+### Exemplo dos recursos principais
+
+**`ecr.tf`** — repositório da imagem:
+```hcl
+resource "aws_ecr_repository" "api" {
+  name                 = "shipay-api"
+  image_tag_mutability = "IMMUTABLE"
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+}
+```
+
+**`rds.tf`** — banco PostgreSQL gerenciado:
+```hcl
+resource "aws_db_instance" "postgres" {
+  identifier        = "shipay-db"
+  engine            = "postgres"
+  engine_version    = "16"
+  instance_class    = "db.t3.micro"
+  allocated_storage = 20
+  db_name           = "shipay"
+  username          = "postgres"
+  password          = var.db_password
+  multi_az          = true
+  skip_final_snapshot = false
+
+  vpc_security_group_ids = [aws_security_group.rds.id]
+  db_subnet_group_name   = aws_db_subnet_group.main.name
+}
+```
+
+**`ecs.tf`** — serviço Fargate:
+```hcl
+resource "aws_ecs_service" "api" {
+  name            = "shipay-api"
+  cluster         = aws_ecs_cluster.main.id
+  task_definition = aws_ecs_task_definition.api.arn
+  desired_count   = 2
+  launch_type     = "FARGATE"
+
+  network_configuration {
+    subnets          = aws_subnet.private[*].id
+    security_groups  = [aws_security_group.ecs.id]
+    assign_public_ip = false
+  }
+
+  load_balancer {
+    target_group_arn = aws_lb_target_group.api.arn
+    container_name   = "api"
+    container_port   = 8000
+  }
+}
+```
+
+**`secrets.tf`** — credenciais sem hardcode:
+```hcl
+resource "aws_secretsmanager_secret" "db_url" {
+  name = "shipay/database-url"
+}
+
+resource "aws_secretsmanager_secret_version" "db_url" {
+  secret_id     = aws_secretsmanager_secret.db_url.id
+  secret_string = "postgresql+psycopg2://${var.db_user}:${var.db_password}@${aws_db_instance.postgres.endpoint}/shipay"
+}
+```
+
+### Comandos de deploy
+
+```bash
+cd infra
+
+# Inicializar providers
+terraform init
+
+# Visualizar o plano antes de aplicar
+terraform plan -var="db_password=<senha>"
+
+# Provisionar a infraestrutura
+terraform apply -var="db_password=<senha>"
+
+# Destruir ambiente (ex.: homologação)
+terraform destroy
+```
+
+### Por que Terraform?
+
+| Benefício | Descrição |
+|---|---|
+| Versionamento | Infraestrutura revisada em pull requests como qualquer código |
+| Reproduzibilidade | Mesmo comando cria ambientes idênticos (dev, homolog, prod) |
+| Rastreabilidade | `terraform plan` mostra exatamente o que vai mudar antes de aplicar |
+| Rollback | Revertir infraestrutura é reverter o código no git |
