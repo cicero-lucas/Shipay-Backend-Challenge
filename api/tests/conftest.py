@@ -1,23 +1,19 @@
+import os
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine
 from sqlalchemy.engine import Connection
 
-from api.src.main import app
-from api.src.db.session import get_db
-from api.src.db.tables import metadata, roles
+from src.main import app
+from src.db.session import get_db
+from src.db.tables import metadata, roles
 
-TEST_DATABASE_URL = "sqlite://"  # in-memory
+TEST_DATABASE_URL = os.environ["TEST_DATABASE_URL"]
 
 
 @pytest.fixture(scope="session")
 def db_engine():
-    engine = create_engine(TEST_DATABASE_URL, connect_args={"check_same_thread": False})
-
-    @event.listens_for(engine, "connect")
-    def set_sqlite_pragma(conn, _):
-        conn.execute("PRAGMA foreign_keys=ON")
-
+    engine = create_engine(TEST_DATABASE_URL)
     metadata.create_all(engine)
     yield engine
     metadata.drop_all(engine)
@@ -39,9 +35,8 @@ def client(db_conn: Connection) -> TestClient:
 
 @pytest.fixture()
 def seed_role(db_conn: Connection):
-    """Returns a factory that inserts a role and returns its id."""
     def _factory(description: str = "admin") -> int:
         result = db_conn.execute(roles.insert().values(description=description))
         db_conn.commit()
-        return result.lastrowid
+        return result.inserted_primary_key[0]
     return _factory
