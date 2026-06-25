@@ -13,14 +13,14 @@ roles = Table(
 
 claims = Table(
     "claims", metadata,
-    Column("id", BigInteger, primary_key=True),
+    Column("id", BigInteger, primary_key=True, autoincrement=True),
     Column("description", String, nullable=False),
     Column("active", Boolean, nullable=False, default=True),
 )
 
 users = Table(
     "users", metadata,
-    Column("id", BigInteger, primary_key=True),
+    Column("id", BigInteger, primary_key=True, autoincrement=True),
     Column("name", String, nullable=False),
     Column("email", String, nullable=False),
     Column("password", String, nullable=False),

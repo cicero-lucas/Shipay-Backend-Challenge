@@ -24,7 +24,16 @@ def create_user(payload: UserCreate, db: Connection = Depends(get_db)):
             password=password,
             role_id=payload.role_id,
             created_at=date.today(),
-        ).returning(users.c.id, users.c.name, users.c.email, users.c.role_id)
+        )
     )
     db.commit()
-    return result.fetchone()._mapping
+    row = db.execute(users.select().where(users.c.id == result.inserted_primary_key[0])).fetchone()
+    return row._mapping
+
+
+@router.get("/{user_id}", response_model=UserResponse)
+def get_user(user_id: int, db: Connection = Depends(get_db)):
+    row = db.execute(users.select().where(users.c.id == user_id)).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="User not found")
+    return row._mapping

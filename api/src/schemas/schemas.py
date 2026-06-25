@@ -1,13 +1,12 @@
 from typing import Optional
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, ConfigDict, EmailStr
 
 
 class RoleResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     description: str
-
-    class Config:
-        from_attributes = True
 
 
 class UserCreate(BaseModel):
@@ -18,10 +17,10 @@ class UserCreate(BaseModel):
 
 
 class UserResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     name: str
     email: str
     role_id: int
-
-    class Config:
-        from_attributes = True
+    password: str
