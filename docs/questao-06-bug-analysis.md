@@ -45,27 +45,28 @@ A task `renew_wallet_x_access_tokens` é nova e referencia `WALLET_X_TOKEN_MAX_A
 ## Como Corrigir
 
 1. **Verificar as variáveis de ambiente** do Pod/Container do worker:
+
    ```bash
    kubectl exec -it <pod-name> -- env | grep WALLET
    # ou
    kubectl describe pod <pod-name>
    ```
-
 2. **Adicionar a variável ausente** no ConfigMap, Secret ou manifesto de deploy:
+
    ```yaml
    env:
      - name: WALLET_X_TOKEN_MAX_AGE
        value: "3600"
    ```
-
 3. **Adicionar validação explícita** em `core/settings.py` para falhar rápido (fail-fast) na inicialização:
+
    ```python
    import os
 
    WALLET_X_TOKEN_MAX_AGE = int(os.environ["WALLET_X_TOKEN_MAX_AGE"])  # KeyError claro na startup
    ```
-   Dessa forma o container falha ao iniciar — antes de aceitar tarefas — em vez de falhar silenciosamente durante a execução.
 
+   Dessa forma o container falha ao iniciar — antes de aceitar tarefas — em vez de falhar silenciosamente durante a execução.
 4. **Sincronizar deploys**: garantir que settings e worker sejam deployados juntos na mesma pipeline.
 
 ---
