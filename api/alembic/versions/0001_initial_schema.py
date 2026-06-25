@@ -14,36 +14,44 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.create_table(
-        "roles",
-        sa.Column("id", sa.Integer(), primary_key=True, autoincrement=True),
-        sa.Column("description", sa.String(), nullable=False),
-    )
+    bind = op.get_bind()
+    inspector = sa.inspect(bind)
+    existing = inspector.get_table_names()
 
-    op.create_table(
-        "claims",
-        sa.Column("id", sa.BigInteger(), primary_key=True, autoincrement=True),
-        sa.Column("description", sa.String(), nullable=False),
-        sa.Column("active", sa.Boolean(), nullable=False, server_default="true"),
-    )
+    if "roles" not in existing:
+        op.create_table(
+            "roles",
+            sa.Column("id", sa.Integer(), primary_key=True, autoincrement=True),
+            sa.Column("description", sa.String(), nullable=False),
+        )
 
-    op.create_table(
-        "users",
-        sa.Column("id", sa.BigInteger(), primary_key=True, autoincrement=True),
-        sa.Column("name", sa.String(), nullable=False),
-        sa.Column("email", sa.String(), nullable=False),
-        sa.Column("password", sa.String(), nullable=False),
-        sa.Column("role_id", sa.Integer(), sa.ForeignKey("roles.id"), nullable=False),
-        sa.Column("created_at", sa.Date(), nullable=False),
-        sa.Column("updated_at", sa.Date(), nullable=True),
-    )
+    if "claims" not in existing:
+        op.create_table(
+            "claims",
+            sa.Column("id", sa.BigInteger(), primary_key=True, autoincrement=True),
+            sa.Column("description", sa.String(), nullable=False),
+            sa.Column("active", sa.Boolean(), nullable=False, server_default="true"),
+        )
 
-    op.create_table(
-        "user_claims",
-        sa.Column("user_id", sa.BigInteger(), sa.ForeignKey("users.id"), nullable=False),
-        sa.Column("claim_id", sa.BigInteger(), sa.ForeignKey("claims.id"), nullable=False),
-        sa.UniqueConstraint("user_id", "claim_id", name="user_claims_un"),
-    )
+    if "users" not in existing:
+        op.create_table(
+            "users",
+            sa.Column("id", sa.BigInteger(), primary_key=True, autoincrement=True),
+            sa.Column("name", sa.String(), nullable=False),
+            sa.Column("email", sa.String(), nullable=False),
+            sa.Column("password", sa.String(), nullable=False),
+            sa.Column("role_id", sa.Integer(), sa.ForeignKey("roles.id"), nullable=False),
+            sa.Column("created_at", sa.Date(), nullable=False),
+            sa.Column("updated_at", sa.Date(), nullable=True),
+        )
+
+    if "user_claims" not in existing:
+        op.create_table(
+            "user_claims",
+            sa.Column("user_id", sa.BigInteger(), sa.ForeignKey("users.id"), nullable=False),
+            sa.Column("claim_id", sa.BigInteger(), sa.ForeignKey("claims.id"), nullable=False),
+            sa.UniqueConstraint("user_id", "claim_id", name="user_claims_un"),
+        )
 
 
 def downgrade() -> None:
