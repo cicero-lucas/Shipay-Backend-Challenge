@@ -1,6 +1,6 @@
 # Shipay Back-end Challenge
 
-**Stack:** Python 3.12 · FastAPI · SQLAlchemy Core · PostgreSQL · Docker
+**Stack:** Python 3.12 · FastAPI · SQLAlchemy Core · PostgreSQL · Alembic · Docker
 
 ---
 
@@ -9,7 +9,7 @@
 ```
 .
 ├── database/
-│   ├── 1_create_database_ddl.sql       # DDL original do banco
+│   ├── 1_create_database_ddl.sql       # DDL original de referência
 │   └── ER_diagram.png
 │
 ├── sql/
@@ -17,6 +17,12 @@
 │   └── questao-02.py                   # Consulta SQLAlchemy Expression Language (Q2)
 │
 ├── api/
+│   ├── alembic/
+│   │   ├── versions/
+│   │   │   ├── 0001_initial_schema.py  # DDL das tabelas
+│   │   │   └── 0002_seed_initial_data.py # Roles e claims iniciais
+│   │   └── env.py
+│   ├── alembic.ini
 │   ├── src/
 │   │   ├── db/
 │   │   │   ├── engine.py               # create_engine + DATABASE_URL
@@ -57,31 +63,31 @@
 
 ## Índice de respostas
 
-| # | Tema                                        | Local                                                                                          |
-| - | ------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| 1 | Consulta SQL                                | [`sql/questao-01.sql`](sql/questao-01.sql)                                                      |
-| 2 | ORM — SQLAlchemy Expression Language       | [`sql/questao-02.py`](sql/questao-02.py)                                                        |
-| 3 | API REST — GET /roles/{role_id}            | [`api/src/routers/roles.py`](api/src/routers/roles.py)                                          |
-| 4 | API REST — POST /users/                    | [`api/src/routers/users.py`](api/src/routers/users.py)                                          |
-| 5 | Execução local e deploy produtivo         | [`docs/questao-05-deploy.md`](docs/questao-05-deploy.md)                                        |
-| 6 | Análise da falha nos logs de produção    | [`docs/questao-06-bug-analysis.md`](docs/questao-06-bug-analysis.md)                            |
-| 7 | Code review do bot                          | [`docs/questao-07-code-review.md`](docs/questao-07-code-review.md) · [`bot/bot.py`](bot/bot.py) |
-| 8 | Design patterns para serviços de terceiros | [`docs/questao-08-design-patterns.md`](docs/questao-08-design-patterns.md)                      |
+| # | Tema | Local |
+|---|------|-------|
+| 1 | Consulta SQL | [`sql/questao-01.sql`](sql/questao-01.sql) |
+| 2 | ORM — SQLAlchemy Expression Language | [`sql/questao-02.py`](sql/questao-02.py) |
+| 3 | API REST — GET /roles/{role_id} | [`api/src/routers/roles.py`](api/src/routers/roles.py) |
+| 4 | API REST — POST /users/ | [`api/src/routers/users.py`](api/src/routers/users.py) |
+| 5 | Execução local e deploy produtivo | [`docs/questao-05-deploy.md`](docs/questao-05-deploy.md) |
+| 6 | Análise da falha nos logs de produção | [`docs/questao-06-bug-analysis.md`](docs/questao-06-bug-analysis.md) |
+| 7 | Code review do bot | [`docs/questao-07-code-review.md`](docs/questao-07-code-review.md) · [`bot/bot.py`](bot/bot.py) |
+| 8 | Design patterns para serviços de terceiros | [`docs/questao-08-design-patterns.md`](docs/questao-08-design-patterns.md) |
 
 ---
 
 ## Início rápido
 
 ```bash
-# Sobe API + PostgreSQL
+# Sobe API + PostgreSQL, aplica migrations e seed automaticamente
 docker compose up --build
 
 # Documentação interativa
 open http://localhost:8000/docs
 ```
 
-> O banco sobe com roles e claims pré-cadastrados via `database/seed.sql`.
-> O DDL e o seed são aplicados automaticamente na primeira inicialização do container.
+> As migrations são aplicadas via `alembic upgrade head` automaticamente antes da API subir.
+> O banco já sobe com roles e claims pré-cadastrados.
 
 ## Rodando os testes
 
@@ -127,23 +133,28 @@ curl -X POST http://localhost:8000/users/ \
 
 ## Decisões técnicas
 
-### Schema do banco
+### Migrations com Alembic
 
-O schema é aplicado via DDL fornecido pela Shipay (`database/1_create_database_ddl.sql`), carregado automaticamente pelo PostgreSQL na primeira inicialização do container.
+O schema é versionado via **Alembic**, executado automaticamente no startup do container antes da API subir.
 
-Não foi utilizada ferramenta de migration (ex.: Alembic) pois o schema é fixo e fornecido pelo desafio — adicionar migration seria complexidade sem benefício avaliável.
+| Migration | Conteúdo |
+|-----------|----------|
+| `0001_initial_schema.py` | DDL original fornecido pela Shipay |
+| `0002_seed_initial_data.py` | Roles e claims iniciais para demonstração |
 
-**Quando faria sentido adicionar Alembic:**
-- O schema precisasse evoluir ao longo do tempo (novas colunas, renomeações)
-- Múltiplos desenvolvedores precisassem sincronizar mudanças de banco
-- Houvesse dados em produção que não podem ser perdidos em um `DROP/CREATE`
-
-Nesse caso, a configuração seria:
+Comandos úteis:
 
 ```bash
-pip install alembic
-alembic init alembic
-# Configurar alembic.ini com DATABASE_URL
-alembic revision --autogenerate -m "initial schema"
+cd api
+
+# Aplicar todas as migrations
 alembic upgrade head
+
+# Reverter a última migration
+alembic downgrade -1
+
+# Ver histórico
+alembic history
 ```
+
+O Alembic não era obrigatório para o desafio — o schema é fixo. Foi adicionado por ser o padrão de mercado em projetos FastAPI + SQLAlchemy, tornando o schema auditável, reversível e pronto para evoluir sem `DROP/CREATE`.
