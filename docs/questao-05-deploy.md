@@ -57,22 +57,14 @@ pytest tests/ -v
 
 ### Estratégia recomendada: AWS ECS (Fargate) + RDS PostgreSQL
 
-```
-┌─────────────┐     HTTPS      ┌───────────────────────┐
-│  CloudFront  │ ─────────────▶ │  Application Load     │
-│  (opcional)  │               │  Balancer (ALB)       │
-└─────────────┘               └──────────┬────────────┘
-                                         │
-                              ┌──────────▼────────────┐
-                              │  ECS Fargate Service   │
-                              │  (API Container)       │
-                              └──────────┬────────────┘
-                                         │
-                              ┌──────────▼────────────┐
-                              │  RDS PostgreSQL        │
-                              │  (Multi-AZ)            │
-                              └───────────────────────┘
-```
+![Arquitetura AWS](img/arquitetura_aws.png)
+
+| Serviço | Função |
+| ------- | ------ |
+| **CloudFront** | CDN opcional na borda — reduz latência para usuários distantes e absorve picos de tráfego antes de chegar ao ALB |
+| **Application Load Balancer (ALB)** | Distribui as requisições HTTPS entre as tasks Fargate, faz health check e termina o TLS |
+| **ECS Fargate** | Executa os containers da API sem necessidade de gerenciar servidores — escala horizontalmente adicionando tasks |
+| **RDS PostgreSQL Multi-AZ** | Banco gerenciado com failover automático para uma réplica em outra zona de disponibilidade, garantindo alta disponibilidade |
 
 ### Passo a passo
 
@@ -407,34 +399,116 @@ terraform {
 
 ### Recursos e configurações consideradas
 
-| Serviço | Configuração | Justificativa |
-|---------|-------------|---------------|
-| ECS Fargate | 2 tasks × 0.25 vCPU × 0.5 GB RAM, 24h/dia | Mínimo para alta disponibilidade (2 AZs) |
-| RDS PostgreSQL | `db.t3.micro`, 20 GB SSD, Multi-AZ | Menor instância gerenciada com failover automático |
-| ALB | 1 load balancer + 10 GB processados/mês | Distribui tráfego entre as 2 tasks Fargate |
-| ECR | 1 GB armazenado | Armazenamento da imagem Docker da API |
-| Secrets Manager | 1 secret + 10.000 requisições/mês | `DATABASE_URL` armazenado com rotação automática |
-| S3 + DynamoDB | State Terraform (uso mínimo) | Backend remoto para Terraform |
+| Serviço        | Configuração                              | Justificativa                                         |
+| --------------- | ------------------------------------------- | ----------------------------------------------------- |
+| ECS Fargate     | 2 tasks × 0.25 vCPU × 0.5 GB RAM, 24h/dia | Mínimo para alta disponibilidade (2 AZs)             |
+| RDS PostgreSQL  | `db.t3.micro`, 20 GB SSD, Multi-AZ        | Menor instância gerenciada com failover automático  |
+| ALB             | 1 load balancer + 10 GB processados/mês    | Distribui tráfego entre as 2 tasks Fargate           |
+| ECR             | 1 GB armazenado                             | Armazenamento da imagem Docker da API                 |
+| Secrets Manager | 1 secret + 10.000 requisições/mês        | `DATABASE_URL` armazenado com rotação automática |
+| S3 + DynamoDB   | State Terraform (uso mínimo)               | Backend remoto para Terraform                         |
 
 ### Estimativa mensal
 
-| Serviço | Custo estimado/mês (USD) |
-|---------|-------------------------|
-| ECS Fargate (2 tasks) | ~ $14,00 |
-| RDS PostgreSQL Multi-AZ | ~ $48,00 |
-| Application Load Balancer | ~ $18,00 |
-| ECR | ~ $0,10 |
-| Secrets Manager | ~ $0,40 |
-| S3 + DynamoDB (Terraform state) | ~ $0,50 |
-| **Total estimado** | **~ $81,00 / mês** |
+| Serviço                        | Custo estimado/mês (USD) |
+| ------------------------------- | ------------------------- |
+| ECS Fargate (2 tasks)           | ~ $14,00                  |
+| RDS PostgreSQL Multi-AZ         | ~ $48,00                  |
+| Application Load Balancer       | ~ $18,00                  |
+| ECR                             | ~ $0,10                   |
+| Secrets Manager                 | ~ $0,40                   |
+| S3 + DynamoDB (Terraform state) | ~ $0,50                   |
+| **Total estimado**        | **~ $81,00 / mês** |
 
 ### Como reduzir custos em homologação
 
-| Ação | Economia estimada |
-|------|------------------|
-| RDS sem Multi-AZ em homolog | - $24,00/mês |
-| 1 task Fargate em vez de 2 | - $7,00/mês |
+| Ação                                                                        | Economia estimada    |
+| ----------------------------------------------------------------------------- | -------------------- |
+| RDS sem Multi-AZ em homolog                                                   | - $24,00/mês        |
+| 1 task Fargate em vez de 2                                                    | - $7,00/mês         |
 | Desligar ambiente fora do horário comercial (`terraform destroy` agendado) | - 60% do custo total |
 
 > Para simular cenários específicos de tráfego, instâncias maiores ou outras regiões, acesse:
 > **https://calculator.aws**
+
+---
+
+## Alternativa: Google Cloud Platform (GCP)
+
+A mesma estratégia pode ser aplicada no GCP com serviços equivalentes:
+
+| AWS | GCP | Função |
+| --- | --- | ------ |
+| CloudFront | Cloud CDN | CDN na borda |
+| Application Load Balancer | Cloud Load Balancing | Distribuição de tráfego e terminação TLS |
+| ECS Fargate | Cloud Run | Execução de containers sem gerenciar servidores |
+| RDS PostgreSQL Multi-AZ | Cloud SQL PostgreSQL (HA) | Banco gerenciado com failover automático |
+| ECR | Artifact Registry | Repositório de imagens Docker |
+| Secrets Manager | Secret Manager | Armazenamento de credenciais |
+| S3 + DynamoDB | GCS + Firestore | Backend remoto para Terraform |
+
+### Passo a passo no GCP
+
+#### 1. Build e push da imagem
+
+```bash
+# Autenticar no Artifact Registry
+gcloud auth configure-docker <region>-docker.pkg.dev
+
+# Build e push
+docker build -t shipay-api ./api
+docker tag shipay-api:latest <region>-docker.pkg.dev/<project_id>/shipay/shipay-api:latest
+docker push <region>-docker.pkg.dev/<project_id>/shipay/shipay-api:latest
+```
+
+#### 2. Variáveis de ambiente sensíveis
+
+Armazene no **Secret Manager** e referencie no deploy do Cloud Run:
+
+```bash
+gcloud secrets create database-url --data-file=- <<< "postgresql+psycopg2://..."
+```
+
+#### 3. Deploy no Cloud Run
+
+```bash
+gcloud run deploy shipay-api \
+  --image <region>-docker.pkg.dev/<project_id>/shipay/shipay-api:latest \
+  --region us-central1 \
+  --set-secrets DATABASE_URL=database-url:latest \
+  --allow-unauthenticated
+```
+
+#### 4. Pipeline CI/CD (GitHub Actions)
+
+```yaml
+on:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -r api/requirements.txt
+      - run: pytest api/tests/ -v
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_CREDENTIALS }}
+      - uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: shipay-api
+          image: <region>-docker.pkg.dev/<project_id>/shipay/shipay-api:latest
+          region: us-central1
+```
+
+### Por que Cloud Run em vez de GKE?
+
+O **Cloud Run** é o equivalente mais próximo do ECS Fargate — serverless, escala para zero quando não há tráfego e não exige gerenciamento de cluster. O **GKE Autopilot** seria a escolha para workloads mais complexos que exijam controle fino de rede ou múltiplos serviços.
