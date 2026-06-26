@@ -121,6 +121,61 @@ Esta é a falha mais grave. Senhas **nunca** devem ser exportadas, independentem
 
 ---
 
+### CR-08 — Variável `task1_instance` não utilizada
+
+```python
+# ❌ Atribuída mas nunca referenciada
+task1_instance = scheduler.add_job(...)
+```
+
+O retorno de `add_job` é armazenado em `task1_instance`, mas a variável nunca é usada para pausar, cancelar ou inspecionar o job. Pode ser removida sem impacto.
+
+---
+
+### CR-10 — SQL raw sem queries parametrizadas
+
+```python
+# ❌ Query sem parâmetros explícitos
+orders = db.engine.execute("SELECT * FROM users")
+```
+
+Além de expor colunas sensíveis (ver CR-11), o uso de SQL raw sem parametrização abre espaço para SQL injection caso filtros dinâmicos sejam adicionados futuramente. O correto é usar o ORM ou `text()` com parâmetros vinculados:
+
+```python
+# ✅ Usando SQLAlchemy text com parâmetros
+from sqlalchemy import text
+result = conn.execute(text("SELECT id, name, email FROM users WHERE active = :active"), {"active": True})
+```
+
+---
+
+### CR-12 — Incremento de índice não idiomático
+
+```python
+# ❌
+index = index + 1
+
+# ✅
+index += 1
+```
+
+Pequena questão de estilo, mas o operador `+=` é o padrão Python e melhora a legibilidade.
+
+---
+
+### CR-13 — `print` por linha dentro de loop
+
+```python
+# ❌ Um print por linha de usuário
+for order in orders:
+    print('Name: {}'.format(order[1]))
+    print('Password: {}'.format(order[3]))
+```
+
+Em tabelas com muitos registros, isso polui completamente o stdout e degrada a performance. O ideal é logar apenas um resumo ao final (`logging.info("%d registros exportados", total)`) e nunca logar dados sensíveis.
+
+---
+
 ### CR-14 — `workbook.close()` sem `try/finally`
 
 ```python
