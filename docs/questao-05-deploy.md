@@ -57,7 +57,7 @@ pytest tests/ -v
 
 ### Estratégia recomendada: AWS ECS (Fargate) + RDS PostgreSQL
 
-![Arquitetura AWS](img/arquitetura_aws.png)
+<img src="img/arquitetura_aws.png" alt="Arquitetura AWS" width="600">
 
 | Serviço | Função |
 | ------- | ------ |
