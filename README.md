@@ -1,6 +1,12 @@
 # Shipay Back-end Challenge
 
-**Stack:** Python 3.12 · FastAPI · SQLAlchemy Core · PostgreSQL · Alembic · Docker
+## Stack 
+[![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white)]()
+[![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)]()
+[![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-FF2D20?logo=sqlalchemy&logoColor=white)]()
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)]()
+[![Alembic](https://img.shields.io/badge/Alembic-006400?logo=alembic&logoColor=white)]()
+[![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white)]()
 
 ---
 
