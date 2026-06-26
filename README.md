@@ -121,7 +121,7 @@ curl -X POST http://localhost:8000/users/ \
 # Com senha definida manualmente
 curl -X POST http://localhost:8000/users/ \
   -H "Content-Type: application/json" \
-  -d '{"name": "Alice", "email": "alice@example.com", "role_id": 1, "password": "minhasenha"}'
+  -d '{"name": "Lucas", "email": "Lucas@example.com", "role_id": 1, "password": "12345"}'
 ```
 
 | Campo        | Tipo                     | Obrigatório               |
